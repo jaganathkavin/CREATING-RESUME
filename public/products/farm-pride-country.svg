@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#6f4525"/>
+  <circle cx="930" cy="180" r="120" fill="#d8a96a" opacity="0.8"/>
+  <path d="M180 645c115-188 250-300 402-300 144 0 250 120 322 300H180Z" fill="#f0c992"/>
+  <text x="90" y="130" fill="#fff7ef" font-size="68" font-family="Arial" font-weight="700">Farm Pride Country</text>
+  <text x="90" y="210" fill="#f4debf" font-size="34" font-family="Arial">Replace with your real rooster photo</text>
+</svg>

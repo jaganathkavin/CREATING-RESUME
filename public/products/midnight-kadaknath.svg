@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#111316"/>
+  <circle cx="930" cy="175" r="116" fill="#474c57" opacity="0.75"/>
+  <path d="M180 645c112-186 252-300 396-300 149 0 257 119 328 300H180Z" fill="#a3a7af"/>
+  <text x="90" y="130" fill="#fcfdff" font-size="72" font-family="Arial" font-weight="700">Midnight Kadaknath</text>
+  <text x="90" y="210" fill="#d7dbe2" font-size="34" font-family="Arial">Replace with your real rooster photo</text>
+</svg>

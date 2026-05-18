@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#4a1f16"/>
+  <circle cx="920" cy="170" r="120" fill="#b85d31" opacity="0.8"/>
+  <path d="M180 645c116-190 258-308 412-308 144 0 248 124 314 308H180Z" fill="#f0ba7d"/>
+  <text x="90" y="130" fill="#fff3ea" font-size="72" font-family="Arial" font-weight="700">Royal Red Aseel</text>
+  <text x="90" y="210" fill="#f3d0bc" font-size="34" font-family="Arial">Replace with your real rooster photo</text>
+</svg>

@@ -1,0 +1,6 @@
+
+> creating-resumes@1.0.0 build
+> next build
+
+   ▲ Next.js 15.2.3
+

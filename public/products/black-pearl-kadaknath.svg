@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#16181d"/>
+  <circle cx="950" cy="180" r="120" fill="#5d6470" opacity="0.75"/>
+  <path d="M170 640c120-190 250-300 390-300 150 0 254 112 332 300H170Z" fill="#9aa0aa"/>
+  <text x="90" y="130" fill="#f8fafc" font-size="66" font-family="Arial" font-weight="700">Black Pearl Kadaknath</text>
+  <text x="90" y="210" fill="#cdd4df" font-size="34" font-family="Arial">Replace with your real rooster photo</text>
+</svg>

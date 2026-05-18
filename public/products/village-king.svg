@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#744723"/>
+  <circle cx="930" cy="180" r="118" fill="#dfb46d" opacity="0.8"/>
+  <path d="M180 650c110-180 250-290 402-290 148 0 252 118 326 290H180Z" fill="#f2d19e"/>
+  <text x="90" y="130" fill="#fff7eb" font-size="72" font-family="Arial" font-weight="700">Village King</text>
+  <text x="90" y="210" fill="#f4e0be" font-size="34" font-family="Arial">Replace with your real rooster photo</text>
+</svg>
