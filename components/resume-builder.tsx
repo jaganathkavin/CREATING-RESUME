@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AiResumeResult, AuditIssue, ResumePayload, ResumeAudit } from "@/data/resume-engine";
+import type { AiResumeResult, AuditIssue, ResumePayload } from "@/data/resume-engine";
 import {
   buildResumeAudit,
   buildResumePlainText,
@@ -17,12 +17,22 @@ type ChatStep = {
   question: string;
 };
 
-type SavedSnapshot = {
+type SavedResume = {
   id: number;
   label: string;
   score: number;
   company: string;
   role: string;
+  createdAt: string;
+  updatedAt: string;
+  form: ResumePayload;
+  result: AiResumeResult;
+};
+
+type UserAccount = {
+  email: string;
+  name: string;
+  password: string;
   createdAt: string;
 };
 
@@ -61,6 +71,23 @@ const templateLabels: Record<ResumeTemplate, string> = {
   ats: "ATS Clean",
   engineer: "Engineer"
 };
+
+const accountsStorageKey = "creating-resumes-accounts";
+const sessionStorageKey = "creating-resumes-session";
+
+function savedResumesStorageKey(email: string) {
+  return `creating-resumes-saved-resumes-${email.toLowerCase()}`;
+}
+
+function parseStoredJson<T>(value: string | null, fallback: T) {
+  if (!value) return fallback;
+
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 function escapeHtml(text: string) {
   return text
@@ -308,17 +335,33 @@ export function ResumeBuilder() {
   const [chatLog, setChatLog] = useState<string[]>([
     "AI Coach: I can fill your resume one screening question at a time."
   ]);
-  const [snapshots, setSnapshots] = useState<SavedSnapshot[]>([]);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authStatus, setAuthStatus] = useState("Create an account to save multiple resumes in this browser.");
+  const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const suggestedSkills = skillSuggestionsByBranch[form.branch] ?? skillSuggestionsByBranch.EEE;
   const generatedDraft = generateTailoredResume(form);
   const result = aiResult ?? generatedDraft;
   const audit = buildResumeAudit(form, result);
   const skills = splitItems(form.skills);
+  const keywordMatchPercent = form.jobDescription
+    ? Math.round((audit.matchedKeywords.length / Math.max(1, audit.matchedKeywords.length + audit.missingKeywords.length)) * 100)
+    : 0;
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("creating-resumes-screening-snapshots");
-    if (stored) {
-      setSnapshots(JSON.parse(stored) as SavedSnapshot[]);
+    const accounts = parseStoredJson<UserAccount[]>(window.localStorage.getItem(accountsStorageKey), []);
+    const sessionEmail = window.localStorage.getItem(sessionStorageKey);
+    const sessionUser = accounts.find((account) => account.email === sessionEmail);
+
+    if (sessionUser) {
+      setCurrentUser(sessionUser);
+      setAuthEmail(sessionUser.email);
+      setAuthName(sessionUser.name);
+      setSavedResumes(parseStoredJson<SavedResume[]>(window.localStorage.getItem(savedResumesStorageKey(sessionUser.email)), []));
+      setAuthStatus(`Signed in as ${sessionUser.name}.`);
     }
   }, []);
 
@@ -348,19 +391,110 @@ export function ResumeBuilder() {
     setAiStatus(`Added ${keyword} to skills for stronger ATS matching.`);
   };
 
-  const saveSnapshot = () => {
-    const nextSnapshot = {
+  const handleAuthSubmit = () => {
+    const email = authEmail.trim().toLowerCase();
+    const name = authName.trim() || email.split("@")[0] || "Resume User";
+    const password = authPassword.trim();
+    const accounts = parseStoredJson<UserAccount[]>(window.localStorage.getItem(accountsStorageKey), []);
+
+    if (!email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+      setAuthStatus("Enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 4) {
+      setAuthStatus("Use at least 4 characters for the password.");
+      return;
+    }
+
+    if (authMode === "signup") {
+      if (accounts.some((account) => account.email === email)) {
+        setAuthStatus("This account already exists. Switch to sign in.");
+        return;
+      }
+
+      const nextUser = {
+        email,
+        name,
+        password,
+        createdAt: new Date().toISOString()
+      };
+      const updatedAccounts = [nextUser, ...accounts];
+      window.localStorage.setItem(accountsStorageKey, JSON.stringify(updatedAccounts));
+      window.localStorage.setItem(sessionStorageKey, email);
+      setCurrentUser(nextUser);
+      setSavedResumes([]);
+      setAuthPassword("");
+      setAuthStatus(`Account created for ${name}.`);
+      return;
+    }
+
+    const existingUser = accounts.find((account) => account.email === email && account.password === password);
+    if (!existingUser) {
+      setAuthStatus("Email or password is incorrect.");
+      return;
+    }
+
+    window.localStorage.setItem(sessionStorageKey, email);
+    setCurrentUser(existingUser);
+    setAuthName(existingUser.name);
+    setAuthPassword("");
+    setSavedResumes(parseStoredJson<SavedResume[]>(window.localStorage.getItem(savedResumesStorageKey(email)), []));
+    setAuthStatus(`Signed in as ${existingUser.name}.`);
+  };
+
+  const signOut = () => {
+    window.localStorage.removeItem(sessionStorageKey);
+    setCurrentUser(null);
+    setSavedResumes([]);
+    setAuthStatus("Signed out. Sign in again to load saved resumes.");
+  };
+
+  const saveCurrentResume = () => {
+    if (!currentUser) {
+      setAuthStatus("Create an account or sign in before saving resumes.");
+      return;
+    }
+
+    const existingIndex = savedResumes.findIndex(
+      (resume) => resume.label.toLowerCase() === `${form.role || "Resume"} - ${form.company || form.name || "Untitled"}`.toLowerCase()
+    );
+    const now = new Date().toLocaleString();
+    const label = `${form.role || "Resume"} - ${form.company || form.name || "Untitled"}`;
+    const nextResume: SavedResume = {
       id: Date.now(),
-      label: `${form.role || "Resume"} ${snapshots.length + 1}`,
+      label,
       score: audit.overallScore,
       company: form.company,
       role: form.role,
-      createdAt: new Date().toLocaleString()
+      createdAt: existingIndex >= 0 ? savedResumes[existingIndex].createdAt : now,
+      updatedAt: now,
+      form,
+      result
     };
-    const updated = [nextSnapshot, ...snapshots].slice(0, 6);
-    setSnapshots(updated);
-    window.localStorage.setItem("creating-resumes-screening-snapshots", JSON.stringify(updated));
-    setAiStatus("Current screening score saved as a snapshot.");
+    const updated =
+      existingIndex >= 0
+        ? savedResumes.map((resume, index) => (index === existingIndex ? nextResume : resume))
+        : [nextResume, ...savedResumes];
+
+    setSavedResumes(updated);
+    window.localStorage.setItem(savedResumesStorageKey(currentUser.email), JSON.stringify(updated));
+    setAiStatus("Resume saved to your account.");
+  };
+
+  const loadSavedResume = (savedResume: SavedResume) => {
+    setForm(savedResume.form);
+    setAiResult(savedResume.result);
+    setAiStatus(`Loaded ${savedResume.label}.`);
+  };
+
+  const deleteSavedResume = (id: number) => {
+    if (!currentUser) return;
+
+    const updated = savedResumes.filter((resume) => resume.id !== id);
+    setSavedResumes(updated);
+    window.localStorage.setItem(savedResumesStorageKey(currentUser.email), JSON.stringify(updated));
+    setAiStatus("Saved resume deleted.");
   };
 
   const downloadTxt = () => {
@@ -463,6 +597,66 @@ export function ResumeBuilder() {
             target company and role, scores measurable impact, checks readability, and
             exports clean recruiter-friendly formats.
           </p>
+        </div>
+
+        <div className="account-panel">
+          <div>
+            <p className="eyebrow">Login and saved resumes</p>
+            <h3>{currentUser ? `Welcome, ${currentUser.name}` : "Create an account to save multiple resumes."}</h3>
+            <p>{authStatus}</p>
+          </div>
+
+          {currentUser ? (
+            <div className="account-actions">
+              <span>{currentUser.email}</span>
+              <button type="button" onClick={saveCurrentResume}>
+                Save Current Resume
+              </button>
+              <button type="button" onClick={signOut}>
+                Sign Out
+              </button>
+            </div>
+          ) : (
+            <form className="auth-form" onSubmit={(event) => event.preventDefault()}>
+              <div className="auth-tabs">
+                <button
+                  type="button"
+                  className={authMode === "signup" ? "active" : ""}
+                  onClick={() => setAuthMode("signup")}
+                >
+                  Create Account
+                </button>
+                <button
+                  type="button"
+                  className={authMode === "signin" ? "active" : ""}
+                  onClick={() => setAuthMode("signin")}
+                >
+                  Sign In
+                </button>
+              </div>
+              {authMode === "signup" ? (
+                <input
+                  value={authName}
+                  onChange={(event) => setAuthName(event.target.value)}
+                  placeholder="Name"
+                />
+              ) : null}
+              <input
+                value={authEmail}
+                onChange={(event) => setAuthEmail(event.target.value)}
+                placeholder="Email"
+              />
+              <input
+                type="password"
+                value={authPassword}
+                onChange={(event) => setAuthPassword(event.target.value)}
+                placeholder="Password"
+              />
+              <button type="button" onClick={handleAuthSubmit}>
+                {authMode === "signup" ? "Create Account" : "Sign In"}
+              </button>
+            </form>
+          )}
         </div>
 
         <div className="builder-grid">
@@ -597,6 +791,11 @@ export function ResumeBuilder() {
 
             <div className="screening-panel">
               <strong>Company and job tailoring</strong>
+              <div className="job-match-meter">
+                <span>Job description match</span>
+                <b>{form.jobDescription ? `${keywordMatchPercent}%` : "Add JD"}</b>
+                <meter min="0" max="100" value={keywordMatchPercent} />
+              </div>
               <ul className="compact-list">
                 {result.tailoringNotes.map((note) => (
                   <li key={note}>{note}</li>
@@ -605,6 +804,9 @@ export function ResumeBuilder() {
               <p>{result.recruiterPitch}</p>
               <p>
                 Matched keywords: {audit.matchedKeywords.length ? audit.matchedKeywords.join(", ") : "Not enough exact matches yet."}
+              </p>
+              <p>
+                Missing from resume: {audit.missingKeywords.length ? audit.missingKeywords.slice(0, 8).join(", ") : "No major keyword gaps detected."}
               </p>
             </div>
 
@@ -641,8 +843,8 @@ export function ResumeBuilder() {
               <button type="button" className="button button-primary" onClick={generateWithAi} disabled={isGenerating}>
                 {isGenerating ? "Generating..." : "Generate With Real AI"}
               </button>
-              <button type="button" className="button button-soft" onClick={saveSnapshot}>
-                Save Score Snapshot
+              <button type="button" className="button button-soft" onClick={saveCurrentResume}>
+                Save Resume
               </button>
               <p>{aiStatus}</p>
             </div>
@@ -794,22 +996,62 @@ export function ResumeBuilder() {
             </div>
 
             <div className="screening-panel">
-              <strong>Saved score snapshots</strong>
-              {snapshots.length ? (
-                <ul className="issue-list">
-                  {snapshots.map((snapshot) => (
-                    <li key={snapshot.id} className="issue-low">
-                      <span>{snapshot.label}</span>
-                      <p>
-                        {snapshot.score}/100 for {[snapshot.role, snapshot.company].filter(Boolean).join(" | ") || "general screening"}
-                      </p>
-                      <small>{snapshot.createdAt}</small>
-                    </li>
-                  ))}
-                </ul>
+              <strong>Saved resumes</strong>
+              {currentUser ? (
+                savedResumes.length ? (
+                  <ul className="issue-list saved-resume-list">
+                    {savedResumes.map((savedResume) => (
+                      <li key={savedResume.id} className="issue-low">
+                        <span>{savedResume.label}</span>
+                        <p>
+                          {savedResume.score}/100 for {[savedResume.role, savedResume.company].filter(Boolean).join(" | ") || "general screening"}
+                        </p>
+                        <small>Updated {savedResume.updatedAt}</small>
+                        <div>
+                          <button type="button" onClick={() => loadSavedResume(savedResume)}>
+                            Load
+                          </button>
+                          <button type="button" onClick={() => deleteSavedResume(savedResume.id)}>
+                            Delete
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="issue-empty">No saved resumes yet. Save this version, then create another role or company version.</p>
+                )
               ) : (
-                <p className="issue-empty">Save snapshots to compare later revisions and ATS score changes.</p>
+                <p className="issue-empty">Sign in or create an account to save and reload multiple resumes.</p>
               )}
+            </div>
+
+            <div className="screening-panel">
+              <strong>ATS job description match</strong>
+              <div className="job-match-meter">
+                <span>Exact keyword coverage</span>
+                <b>{form.jobDescription ? `${keywordMatchPercent}%` : "Waiting"}</b>
+                <meter min="0" max="100" value={keywordMatchPercent} />
+              </div>
+              <ul className="issue-list">
+                <li className={keywordMatchPercent >= 70 ? "issue-low" : keywordMatchPercent >= 40 ? "issue-medium" : "issue-high"}>
+                  <span>{keywordMatchPercent >= 70 ? "Strong job match" : "Needs better job match"}</span>
+                  <p>
+                    {form.jobDescription
+                      ? `${audit.matchedKeywords.length} job keywords matched and ${audit.missingKeywords.length} still missing.`
+                      : "Paste a job description in the builder to calculate match quality."}
+                  </p>
+                </li>
+                {audit.missingKeywords.slice(0, 5).map((keyword) => (
+                  <li key={keyword} className="issue-medium">
+                    <span>Add keyword</span>
+                    <p>{keyword}</p>
+                    <button type="button" className="inline-action" onClick={() => addMissingKeyword(keyword)}>
+                      Add to skills
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <article className={`resume-output resume-template-${template}`}>
